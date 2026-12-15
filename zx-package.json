@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "ziran/python-contextvars",
+  "license": "BSD-3-Clause",
+  "description": "Python interfaces for contextvars.",
+  "dependencies": {
+    "ziran/python": "fdb2dcc7080e6e6177c0bc1f550f3ac6fb334f2d"
+  },
+  "entries": {
+    "contextvars": {
+      "source": "contextvars.c",
+      "kind": "library"
+    }
+  },
+  "assets": [
+    "LICENSE"
+  ]
+}

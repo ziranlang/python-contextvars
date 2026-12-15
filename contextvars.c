@@ -1,4 +1,4 @@
-#include "py_common.h"
+#include "../python/py_common.h"
 #include <zx.h>
 
 /* The key belongs to this module instance. No binding escapes Context.run,
