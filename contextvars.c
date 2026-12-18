@@ -164,10 +164,8 @@ static Value empty_context(Value state, Value args) {
 static void zx_module_init(void) {
   Value state = zx_props("missing", zx_object());
   zx_set(state, "root", make_context(state, zx_null()));
-  zxv_export("Token", zx_props("MISSING", zx_get(state, "missing")),
-             "{ MISSING: object }");
-  zxv_export("ContextVar", zxv_bind(variable, state),
-             "(name: string, options?: any) => any");
-  zxv_export("Context", zxv_bind(empty_context, state), "() => any");
-  zxv_export("copy_context", zxv_bind(snapshot, state), "() => any");
+  zxv_export("Token", zx_props("MISSING", zx_get(state, "missing")));
+  zxv_export("ContextVar", zxv_bind(variable, state));
+  zxv_export("Context", zxv_bind(empty_context, state));
+  zxv_export("copy_context", zxv_bind(snapshot, state));
 }
