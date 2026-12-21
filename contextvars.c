@@ -1,4 +1,5 @@
 #include "../python/py_common.h"
+#include "../python/py_text.h"
 #include <zx.h>
 
 /* The key belongs to this module instance. No binding escapes Context.run,
@@ -10,23 +11,23 @@ static Value active(Value state) {
 
 static Value lookup(Value context, Value variable) {
   Value keys = zx_get(context, "vars");
-  int i = (int)zx_number(zx_method(keys, "indexOf", variable));
+  int i = (int)zxv_index(keys, variable, 0);
   return i < 0 ? zx_undefined() : zx_get(zx_get(context, "values"), i);
 }
 
 static void update(Value context, Value variable, Value value) {
   Value keys = zx_get(context, "vars"), values = zx_get(context, "values");
-  int i = (int)zx_number(zx_method(keys, "indexOf", variable));
+  int i = (int)zxv_index(keys, variable, 0);
   if (zx_equal(value, zx_undefined())) {
     if (i >= 0) {
-      zx_method(keys, "splice", i, 1);
-      zx_method(values, "splice", i, 1);
+      zxv_splice(keys, i, 1, zx_undefined());
+      zxv_splice(values, i, 1, zx_undefined());
     }
   } else if (i >= 0) {
     zx_set(values, i, value);
   } else {
-    zx_method(keys, "push", variable);
-    zx_method(values, "push", value);
+    zxv_append(keys, variable);
+    zxv_append(values, value);
   }
 }
 
@@ -96,7 +97,7 @@ static Value invoke(Value call, Value ignored) {
   (void)ignored;
   Value self = zx_get(call, 0), args = zx_get(call, 1);
   return zxv_async_run(zx_get(self, "state"), self, zx_get(args, 0),
-                       zx_method(args, "slice", 1));
+                       zxv_range(args, 1, zx_length(args) - 1));
 }
 
 static Value run_context(Value self, Value args) {
@@ -141,9 +142,9 @@ static Value copy(Value self, Value args) {
 static Value make_context(Value state, Value source) {
   Value self = zx_props("state", state);
   zx_set(self, "vars",
-         py_absent(source) ? zx_array() : zx_method(zx_get(source, "vars"), "slice"));
+         py_absent(source) ? zx_array() : py_list_copy(zx_get(source, "vars")));
   zx_set(self, "values",
-         py_absent(source) ? zx_array() : zx_method(zx_get(source, "values"), "slice"));
+         py_absent(source) ? zx_array() : py_list_copy(zx_get(source, "values")));
   zx_set(self, "run", zxv_bind(run_context, self));
   zx_set(self, "copy", zxv_bind(copy, self));
   zx_set(self, "get", zxv_bind(context_get, self));
