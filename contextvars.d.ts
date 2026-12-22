@@ -5,4 +5,4 @@ export declare function Context(...args: any[]): any;
 
 export declare function ContextVar(...args: any[]): any;
 
-export const Token: { MISSING: any };
+export declare const Token: { MISSING: unknown };
