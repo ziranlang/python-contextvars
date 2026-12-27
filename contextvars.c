@@ -12,11 +12,18 @@ static Value active(Value state) {
 static Value lookup(Value context, Value variable) {
   Value keys = zx_get(context, "vars");
   int i = (int)zxv_index(keys, variable, 0);
-  return i < 0 ? zx_undefined() : zx_get(zx_get(context, "values"), i);
+  return i < 0 ? zx_undefined() : zx_get(zx_get(context, "bindings"), i);
 }
 
 static void update(Value context, Value variable, Value value) {
-  Value keys = zx_get(context, "vars"), values = zx_get(context, "values");
+  Value keys = zx_get(context, "vars"), values = zx_get(context, "bindings");
+  if (zx_truth(zx_get(context, "shared"))) {
+    keys = py_list_copy(keys);
+    values = py_list_copy(values);
+    zx_set(context, "vars", keys);
+    zx_set(context, "bindings", values);
+    zx_set(context, "shared", zx_bool(0));
+  }
   int i = (int)zxv_index(keys, variable, 0);
   if (zx_equal(value, zx_undefined())) {
     if (i >= 0) {
@@ -139,12 +146,76 @@ static Value copy(Value self, Value args) {
   return make_context(zx_get(self, "state"), self);
 }
 
+/* Snapshot iterators hold the current bindings. A write detaches the two
+ * parallel arrays so copies, keys, values and pairs all see their old state. */
+static Value iterator_self(Value self, Value args) {
+  (void)args;
+  return self;
+}
+
+static Value iterator_step(Value self, Value args) {
+  (void)args;
+  Value keys = zx_get(self, "keys"), values = zx_get(self, "values");
+  int index = (int)zx_number(zx_get(self, "pos"));
+  if (index >= zx_length(keys)) {
+    return zx_props("done", zx_bool(1));
+  }
+  zx_set(self, "pos", index + 1);
+  Value mode = zx_get(self, "$iteratorName");
+  Value item =
+      zx_equal(mode, "keys") ? zx_get(keys, index)
+      : zx_equal(mode, "values")
+          ? zx_get(values, index)
+          : py_tuple_from_array(zx_list(zx_get(keys, index), zx_get(values, index)));
+  return zx_props("done", zx_bool(0), "value", item);
+}
+
+static Value iterator_next(Value self, Value args) {
+  Value step = iterator_step(self, args);
+  if (zx_truth(zx_get(step, "done"))) {
+    Value types = zxv_import("ziran/python/exceptions.c", "types");
+    zxv_throw(zx_call(zx_get(types, "StopIteration")));
+  }
+  return zx_get(step, "value");
+}
+
+static Value entries(Value closure, Value args) {
+  Value self = zx_get(closure, 0), name = zx_get(closure, 1);
+  if (zx_length(args)) {
+    py_throw_val("TypeError", zx_join("Context.", name, "() takes no arguments (",
+                                      py_digits(zx_length(args)), " given)"));
+  }
+  zx_set(self, "shared", zx_bool(1));
+  Value it = zx_props("keys", zx_get(self, "vars"), "values", zx_get(self, "bindings"),
+                      "pos", 0, "$iteratorName", name);
+  zx_set(it, "__iter__", zxv_bind(iterator_self, it));
+  zx_set(it, "__next__", zxv_bind(iterator_next, it));
+  zx_set(it, "next", zxv_bind(iterator_step, it));
+  return it;
+}
+
+static Value context_length(Value self, Value args) {
+  (void)args;
+  return zx(zx_length(zx_get(self, "vars")));
+}
+
 static Value make_context(Value state, Value source) {
   Value self = zx_props("state", state);
-  zx_set(self, "vars",
-         py_absent(source) ? zx_array() : py_list_copy(zx_get(source, "vars")));
-  zx_set(self, "values",
-         py_absent(source) ? zx_array() : py_list_copy(zx_get(source, "values")));
+  if (py_absent(source)) {
+    zx_set(self, "vars", zx_array());
+    zx_set(self, "bindings", zx_array());
+  } else {
+    zx_set(self, "vars", zx_get(source, "vars"));
+    zx_set(self, "bindings", zx_get(source, "bindings"));
+    zx_set(self, "shared", zx_bool(1));
+    zx_set(source, "shared", zx_bool(1));
+  }
+  Value keys = zxv_bind(entries, zx_list(self, "keys"));
+  zx_set(self, "keys", keys);
+  zx_set(self, "__iter__", keys);
+  zx_set(self, "__len__", zxv_bind(context_length, self));
+  zx_set(self, "items", zxv_bind(entries, zx_list(self, "items")));
+  zx_set(self, "values", zxv_bind(entries, zx_list(self, "values")));
   zx_set(self, "run", zxv_bind(run_context, self));
   zx_set(self, "copy", zxv_bind(copy, self));
   zx_set(self, "get", zxv_bind(context_get, self));
